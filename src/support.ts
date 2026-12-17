@@ -1,3 +1,4 @@
+import { makeId } from './ids';
 import { COMPLAINT_CAP_HOURS, SLA_HOURS, type Comment, type Customer, type Db, type Kind, type Priority, type Status, type Ticket } from './types';
 
 /** Pure support rules. Every function returns a new Db or an error message; nothing here touches storage. */
@@ -24,7 +25,7 @@ export function addCustomer(db: Db, i: CustomerInput): Result {
   if (db.customers.some((c) => c.name.trim().toLowerCase() === i.name.trim().toLowerCase() && c.email.trim().toLowerCase() === i.email.trim().toLowerCase()))
     return fail('That customer already exists.');
   const seq = db.seq + 1;
-  return { ok: true, db: { ...db, seq, customers: [...db.customers, { id: `CUS-${seq}`, name: i.name.trim(), email: i.email.trim(), company: i.company.trim() }] } };
+  return { ok: true, db: { ...db, seq, customers: [...db.customers, { id: makeId('CUS', seq), name: i.name.trim(), email: i.email.trim(), company: i.company.trim() }] } };
 }
 
 // ---- Tickets ----
@@ -42,7 +43,7 @@ export function createTicket(db: Db, i: TicketInput, by: string, now = new Date(
   if (!i.description.trim()) return fail('Describe the problem so the team can act on it.');
   const seq = db.seq + 1;
   const t: Ticket = {
-    id: `TKT-${seq}`, number: `TKT-${pad(seq)}`, customerId: c.id, customerName: c.name, subject: i.subject.trim(), description: i.description.trim(),
+    id: makeId('TKT', seq), number: `TKT-${pad(seq)}`, customerId: c.id, customerName: c.name, subject: i.subject.trim(), description: i.description.trim(),
     kind: i.kind, priority: i.priority, status: 'Open', assignee: '', createdAt: now.toISOString(), dueAt: dueFrom(i.kind, i.priority, now), reopened: 0, comments: [],
   };
   return { ok: true, db: { ...db, seq, tickets: [t, ...db.tickets] } };
@@ -79,7 +80,7 @@ export function changeStatus(db: Db, id: string, to: Status, by: string, resolut
   if (to === 'In progress' && t.status === 'Open' && !t.assignee) return fail('Assign the ticket to someone before starting work.');
   if (to === 'Resolved' && !resolution.trim()) return fail('Write what was done to resolve it.');
   const reopen = t.status === 'Resolved' && to === 'In progress';
-  const sys: Comment = { id: `${id}-c${t.comments.length + 1}`, by, at: now.toISOString(), text: reopen ? 'Reopened' : `Moved to ${to}`, internal: true };
+  const sys: Comment = { id: makeId(`${id}-c`, t.comments.length + 1), by, at: now.toISOString(), text: reopen ? 'Reopened' : `Moved to ${to}`, internal: true };
   return {
     ok: true,
     db: patch(db, id, (x) => ({
@@ -97,7 +98,7 @@ export function addComment(db: Db, id: string, text: string, internal: boolean, 
   if (!t) return fail('Ticket not found.');
   if (t.status === 'Closed') return fail('A closed ticket cannot take new comments.');
   if (!text.trim()) return fail('Write something first.');
-  const c: Comment = { id: `${id}-c${t.comments.length + 1}`, by, at: now.toISOString(), text: text.trim(), internal };
+  const c: Comment = { id: makeId(`${id}-c`, t.comments.length + 1), by, at: now.toISOString(), text: text.trim(), internal };
   return { ok: true, db: patch(db, id, (x) => ({ ...x, comments: [...x.comments, c] })) };
 }
 

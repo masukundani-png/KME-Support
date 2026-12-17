@@ -2,7 +2,8 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Plus, Download } from 'lucide-react';
 import { DEMO_ACCOUNTS, read, type CrmShare } from '../lib/kmeSuite';
 import { addComment, addCustomer, assign, changeStatus, createTicket, hoursLeft, isBreached, nextStatuses, setPriority, totals } from '../support';
-import { actor, clearAll, loadSample, run } from '../store';
+import { actor, clearAll, loadSample, run, useStaffNames } from '../store';
+import { liveMode } from '../lib/supabase';
 import { KINDS, PRIORITIES, type Db, type Kind, type Priority, type Status, type Ticket, type View } from '../types';
 import { EmptyState, ErrorLine, Field, Modal, Pill, ghostBtn, inputCls, primaryBtn, when, type Tone } from './ui';
 
@@ -10,7 +11,7 @@ const statusTone: Record<Status, Tone> = { Open: 'info', 'In progress': 'warn', 
 const prioTone: Record<Priority, Tone> = { Low: 'muted', Normal: 'info', High: 'warn', Urgent: 'bad' };
 const th = 'px-3 py-2 text-left font-mono text-[11px] uppercase tracking-[0.14em] text-slate-400';
 const td = 'px-3 py-3 text-sm text-slate-200 align-top';
-const staff = DEMO_ACCOUNTS.map((a) => a.name);
+const demoStaff = DEMO_ACCOUNTS.map((a) => a.name);
 
 function Stat({ label, value, sub, tone }: { label: string; value: string | number; sub?: string; tone?: 'bad' | 'warn' }) {
   return (
@@ -35,7 +36,7 @@ export function Overview({ db, onGo }: { db: Db; onGo: (v: View) => void }) {
     return (
       <EmptyState title="No support data yet" body="Add your first customer to begin, or load sample data to look around.">
         <button type="button" className={primaryBtn} onClick={() => onGo('customers')}>Add a customer</button>
-        <button type="button" className={ghostBtn} onClick={loadSample}>Load sample data</button>
+        {!liveMode && <button type="button" className={ghostBtn} onClick={loadSample}>Load sample data</button>}
       </EmptyState>
     );
   const urgent = db.tickets.filter((x) => x.status !== 'Resolved' && x.status !== 'Closed').sort((a, b) => a.dueAt.localeCompare(b.dueAt)).slice(0, 5);
@@ -58,7 +59,7 @@ export function Overview({ db, onGo }: { db: Db; onGo: (v: View) => void }) {
         ))}
         <button type="button" onClick={() => onGo('tickets')} className="mt-2 text-sm text-sky-300 hover:underline cursor-pointer">Open all tickets</button>
       </section>
-      <p className="text-xs text-slate-500">Deadlines: urgent 4h, high 8h, normal 24h, low 72h; complaints never longer than 24h. Ticket counts are shared with KME BI. <button type="button" onClick={clearAll} className="underline hover:text-slate-300 cursor-pointer">Clear all data</button></p>
+      <p className="text-xs text-slate-500">Deadlines: urgent 4h, high 8h, normal 24h, low 72h; complaints never longer than 24h. Ticket counts are shared with KME BI. {!liveMode && <button type="button" onClick={clearAll} className="underline hover:text-slate-300 cursor-pointer">Clear all data</button>}</p>
     </div>
   );
 }
@@ -99,6 +100,7 @@ function TicketModal({ id, db, onClose }: { id: string; db: Db; onClose: () => v
   const [internal, setInternal] = useState(false);
   const [resolution, setResolution] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const staff = useStaffNames(demoStaff);
   if (!t) return null;
   const go = (to: Status) => {
     const m = run((d, by) => changeStatus(d, t.id, to, by, resolution));
